@@ -15,6 +15,10 @@ Checklists in the style of Google Keep, with one addition: each list can be spli
 
 ## Storage
 
-Your lists stay on your device. The app is a single `index.html` with no build step and no server: everything is saved in your browser's local storage and is never sent anywhere.
+Your lists stay on your phone. Nothing is ever sent to a server.
 
-On a phone, add the page to your home screen so the browser keeps its storage. Clearing the browser's site data deletes your lists.
+- **App storage:** every change is saved instantly in the app's local storage.
+- **Files on your phone:** tap the download button (top right) to save all your lists as a `.json` file in Downloads, or send it to Drive or Files. *Restore from file* loads a backup back in. Lists you already have are kept, and a newer copy replaces an older one.
+- **Save automatically:** where the browser supports it (desktop Chrome and Edge), you can pick a file and every change is written to it.
+
+The app warns you when your last backup file is more than a week old. Install it to your home screen (Chrome menu → Add to Home screen → Install) so it opens like an app and works offline.
