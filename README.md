@@ -2,7 +2,7 @@
 
 Checklists in the style of Google Keep, with one addition: each list can be split into named, collapsible sections.
 
-**Live app:** https://willwsharp.github.io/sharp-lists/
+**Live app:** https://willwsharp.github.io/Sharp-Lists/
 
 ## Features
 
