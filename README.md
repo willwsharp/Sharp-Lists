@@ -15,8 +15,24 @@ Checklists in the style of Google Keep, with one addition: each list can be spli
 
 ## Where your data lives
 
-Everything is saved automatically in the browser's **localStorage** on your phone, under the key `sharp-lists-v1`, every time you make a change. Nothing is sent anywhere, so each phone has its own lists. The app asks the browser to treat the storage as persistent so it isn't cleared to free up space, and home-screen apps on iPhone aren't subject to Safari's 7-day clean-up.
+Everything is saved automatically in the browser's **localStorage** on your phone every time you make a change, so the app works offline and nothing is lost if you close it.
 
-Tap the backup button (top right) to **Export backup** (a `.json` file in Downloads, or share it to Drive) and **Import backup**. Export one now and then, especially before switching phones.
+### Google Drive backup (optional)
 
-Install it from your home screen (Chrome menu → Add to Home screen → Install, or Safari → Share → Add to Home Screen) so it opens like an app and works offline.
+Tap the backup button (top right) → **Connect Google Drive**. From then on, every change is also copied to a private *app data* folder in your own Google Drive (the app only asks for the `drive.appdata` permission, so it can't see any of your other Drive files, and the folder doesn't show up in your Drive file list). Sign in on a new phone and your lists come back. Lists you delete stay deleted on every phone.
+
+Google's sign-in tokens last an hour. If you make changes after that, the app renews access the next time you tap something, which shows a brief Google sign-in flash.
+
+There is no server: the page talks to Google Drive directly from your phone.
+
+### Export / import
+
+The backup panel can also **Export backup** (a `.json` file in Downloads, or shared to Drive/Files) and **Import backup**.
+
+### Setting up Google sign-in (for whoever hosts the app)
+
+Google Drive backup needs an OAuth client ID in `GOOGLE_CLIENT_ID` near the bottom of `index.html` (a client ID is public and safe to commit; there is no client secret). Create one in Google Cloud Console: enable the Google Drive API, set up the OAuth consent screen with the `.../auth/drive.appdata` scope, then create an OAuth client ID of type *Web application* with `https://willwsharp.github.io` as an authorized JavaScript origin.
+
+## Install it
+
+Chrome → ⋮ → **Add to Home screen** → **Install**, or Safari → Share → **Add to Home Screen**. It opens like an app and works offline.
