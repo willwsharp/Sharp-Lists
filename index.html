@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sharp Lists</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap">
+<style>
+/* Layout: a Keep-style masonry board of list cards; opening a card brings up a sheet where each list is split into named, collapsible sections. */
+:root {
+  --bg: #eef2f0; --surface: #ffffff; --fg: #1b2420; --muted: #5f6d67; --line: #d3dcd8;
+  --accent: #2c6b58; --accent-fg: #ffffff; --accent-soft: #d6e8e0; --danger: #b3412f;
+  --shadow: 0 1px 2px rgba(20,40,32,.08), 0 2px 8px rgba(20,40,32,.06);
+  --c-default: #ffffff; --c-sage: #e2eedb; --c-sky: #dbeaf4; --c-lilac: #ebe3f4;
+  --c-sand: #f4ead0; --c-rose: #f6e0de; --c-mist: #e3e8ec;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Figtree", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --r: 12px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121816; --surface: #1c2421; --fg: #e2e9e5; --muted: #95a49d; --line: #34413c;
+  --accent: #7cc6ab; --accent-fg: #0e1f19; --accent-soft: #24403599; --danger: #ef8a78;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 2px 10px rgba(0,0,0,.25);
+  --c-default: #1c2421; --c-sage: #24342a; --c-sky: #1f3140; --c-lilac: #2f283d;
+  --c-sand: #383222; --c-rose: #3c2827; --c-mist: #29313a;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #121816; --surface: #1c2421; --fg: #e2e9e5; --muted: #95a49d; --line: #34413c;
+  --accent: #7cc6ab; --accent-fg: #0e1f19; --accent-soft: #24403599; --danger: #ef8a78;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 2px 10px rgba(0,0,0,.25);
+  --c-default: #1c2421; --c-sage: #24342a; --c-sky: #1f3140; --c-lilac: #2f283d;
+  --c-sand: #383222; --c-rose: #3c2827; --c-mist: #29313a;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.45; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+input, textarea { font: inherit; color: inherit; background: none; border: 0; outline: none; padding: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+svg { display: block; }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 20px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 24px; }
+.brand { font-family: var(--font-display); font-weight: 700; font-size: 24px; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.brand-mark { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; }
+.search { flex: 1 1 260px; max-width: 460px; display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; }
+.search input { flex: 1; min-width: 0; }
+.btn-primary { background: var(--accent); color: var(--accent-fg); font-weight: 600; border-radius: 999px; padding: 9px 18px; display: inline-flex; align-items: center; gap: 6px; }
+.btn-primary:hover { filter: brightness(1.06); }
+.status { font-size: 13px; color: var(--muted); margin: -12px 0 18px; }
+.status[hidden] { display: none; }
+
+.group-label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 8px 0 10px 4px; }
+.board { columns: 250px; column-gap: 16px; margin-bottom: 20px; }
+.card { break-inside: avoid; margin-bottom: 16px; width: 100%; text-align: left; display: block; background: var(--card, var(--c-default)); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px 12px; transition: box-shadow .15s, transform .15s; }
+.card:hover { box-shadow: var(--shadow); }
+.card h3 { font-family: var(--font-display); font-weight: 600; font-size: 17px; margin: 0 0 8px; text-wrap: balance; overflow-wrap: anywhere; }
+.card .psec { margin-top: 8px; }
+.card .psec:first-of-type { margin-top: 0; }
+.card .psec-h { font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; padding-bottom: 3px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.card .psec-h span:first-child { overflow-wrap: anywhere; }
+.card .pi { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; padding: 1px 0; overflow-wrap: anywhere; }
+.card .pi .box { flex: none; width: 13px; height: 13px; margin-top: 4px; border: 1.5px solid var(--muted); border-radius: 3px; }
+.card .more { font-size: 12.5px; color: var(--muted); padding-left: 21px; }
+.card .foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.card .bar i { display: block; height: 100%; background: var(--accent); }
+.card .pin { color: var(--accent); }
+
+.empty { text-align: center; padding: 64px 16px; color: var(--muted); max-width: 440px; margin: 0 auto; }
+.empty h2 { font-family: var(--font-display); color: var(--fg); font-size: 22px; margin: 12px 0 6px; }
+.empty .illus { width: 86px; margin: 0 auto; color: var(--accent); }
+
+/* Editor sheet */
+.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(10,20,16,.45); display: flex; align-items: flex-start; justify-content: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 5vh) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 24px) max(16px, env(safe-area-inset-left, 0px)); }
+.sheet { background: var(--card, var(--c-default)); width: 100%; max-width: 640px; max-height: 100%; border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; overflow: hidden; }
+.sheet-scroll { overflow-y: auto; padding: 18px 18px 8px; flex: 1; min-height: 0; }
+.sheet-top { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+.title-in { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 22px; font-weight: 600; resize: none; overflow: hidden; line-height: 1.3; }
+.title-in::placeholder, .sec-title::placeholder, .text::placeholder { color: var(--muted); opacity: .8; }
+.icon-btn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; }
+.icon-btn:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
+.icon-btn[aria-pressed="true"] { color: var(--accent); }
+
+.sec { margin-top: 14px; }
+.sec-head { display: flex; align-items: center; gap: 4px; position: relative; }
+.chev { width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; color: var(--muted); flex: none; transition: transform .15s; }
+.chev:hover { color: var(--fg); }
+.sec.collapsed .chev { transform: rotate(-90deg); }
+.sec-title { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; letter-spacing: .07em; text-transform: uppercase; padding: 4px 2px; }
+.count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--fg) 6%, transparent); white-space: nowrap; }
+.count.full { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.progress { height: 2px; background: var(--line); margin: 2px 0 6px 32px; border-radius: 1px; overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.menu { position: absolute; right: 0; top: 34px; z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; min-width: 190px; }
+.menu button { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+.menu button:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.menu button:disabled { opacity: .4; cursor: default; }
+.menu button.danger { color: var(--danger); }
+
+.items { list-style: none; margin: 0; padding: 0; min-height: 4px; }
+.item { display: flex; align-items: flex-start; gap: 4px; padding: 2px 0; border-radius: 6px; background: var(--card, var(--c-default)); }
+.handle { width: 22px; height: 30px; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; opacity: .35; flex: none; }
+.item:hover .handle, .item:focus-within .handle { opacity: 1; }
+.check { width: 30px; height: 30px; display: grid; place-items: center; flex: none; }
+.check .box { width: 18px; height: 18px; border: 2px solid var(--muted); border-radius: 4px; display: grid; place-items: center; color: var(--accent-fg); }
+.check[aria-checked="true"] .box { background: var(--accent); border-color: var(--accent); }
+.text { flex: 1; min-width: 0; resize: none; overflow: hidden; padding: 5px 0; line-height: 1.35; }
+.done-list .text { text-decoration: line-through; color: var(--muted); }
+.done-list .item { padding-left: 22px; }
+.del { width: 30px; height: 30px; display: grid; place-items: center; color: var(--muted); opacity: 0; flex: none; border-radius: 50%; }
+.item:hover .del, .item:focus-within .del { opacity: 1; }
+@media (hover: none) { .del { opacity: .6; } .handle { opacity: .7; } }
+.add-item { display: flex; align-items: center; gap: 8px; color: var(--muted); padding: 5px 4px 5px 30px; font-size: 14.5px; }
+.add-item:hover { color: var(--fg); }
+.done-toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; padding: 6px 4px 4px 30px; }
+.done-toggle svg { transition: transform .15s; }
+.done-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.add-sec { margin: 18px 0 8px; width: 100%; border: 1.5px dashed var(--line); border-radius: 10px; padding: 10px; color: var(--muted); font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.add-sec:hover { color: var(--accent); border-color: var(--accent); }
+
+.sheet-foot { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.swatches { display: flex; gap: 6px; margin-right: auto; flex-wrap: wrap; }
+.sw { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); }
+.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.btn-text { padding: 8px 14px; border-radius: 8px; font-weight: 600; }
+.btn-text:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.btn-text.danger { color: var(--danger); font-weight: 500; }
+.edited { font-size: 12px; color: var(--muted); padding: 0 18px 8px; text-align: right; }
+
+.ghost { position: fixed; z-index: 50; pointer-events: none; box-shadow: 0 6px 24px rgba(0,0,0,.2); opacity: .95; }
+.item.dragging { opacity: .25; }
+body.is-dragging { user-select: none; cursor: grabbing; }
+
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 20px); z-index: 60; background: var(--fg); color: var(--bg); padding: 10px 12px 10px 16px; border-radius: 10px; display: flex; gap: 14px; align-items: center; box-shadow: var(--shadow); font-size: 14px; max-width: calc(100% - 32px); }
+.toast button { color: var(--bg); font-weight: 600; text-decoration: underline; }
+
+@media (max-width: 560px) {
+  .overlay { padding: env(safe-area-inset-top, 0px) 0 0 0; background: var(--bg); }
+  .sheet { max-width: none; height: 100%; border-radius: 0; box-shadow: none; }
+  .sheet-scroll { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
+  .sheet-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h4M4 12l2 2 3-4M12 6h8M13 12h7M4 18h4M12 18h8"/></svg></span>Sharp Lists</div>
+    <label class="search" for="q"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" placeholder="Search lists and items" autocomplete="off"></label>
+    <button class="btn-primary" id="newBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New list</button>
+  </header>
+  <p class="status" id="status" hidden></p>
+  <main id="main"></main>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Edit list">
+    <div class="sheet-scroll" id="scroller">
+      <div class="sheet-top">
+        <textarea class="title-in" id="titleIn" rows="1" placeholder="Title"></textarea>
+        <button class="icon-btn" id="pinBtn" aria-label="Pin list" aria-pressed="false" title="Pin to top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/></svg></button>
+      </div>
+      <div id="secWrap"></div>
+      <button class="add-sec" id="addSec"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add section</button>
+    </div>
+    <div class="edited" id="edited"></div>
+    <div class="sheet-foot">
+      <div class="swatches" id="swatches" role="group" aria-label="Card color"></div>
+      <button class="btn-text danger" id="delList">Delete</button>
+      <button class="btn-text" id="doneBtn">Done</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+const COLORS = ["default", "sage", "sky", "lilac", "sand", "rose", "mist"];
+const LOCAL_KEY = "sharp-lists-v1";
+let standalone = false;
+const $ = (s, r = document) => r.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const clone = o => JSON.parse(JSON.stringify(o));
+const ICON = {
+  grip: '<svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="8" r="1.5"/><circle cx="9" cy="8" r="1.5"/><circle cx="3" cy="13" r="1.5"/><circle cx="9" cy="13" r="1.5"/></svg>',
+  tick: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
+  x: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  dots: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+  pin: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M11 13h2v8h-2z"/></svg>',
+};
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "html") el.innerHTML = v; // only used with static ICON strings
+    else if (k === "text") el.textContent = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else if (k === "style") el.setAttribute("style", v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c);
+  return el;
+}
+
+/* ---------- data normalising ---------- */
+const str = v => (typeof v === "string" ? v : "");
+function normalize(id, d) {
+  d = d || {};
+  const sections = (Array.isArray(d.sections) ? d.sections : []).map(s => ({
+    id: str(s && s.id) || uid(), title: str(s && s.title), collapsed: !!(s && s.collapsed), doneOpen: !!(s && s.doneOpen),
+    items: (Array.isArray(s && s.items) ? s.items : []).map(i => ({ id: str(i && i.id) || uid(), text: str(i && i.text), done: !!(i && i.done) })),
+  }));
+  if (!sections.length) sections.push(newSection(""));
+  return { id, title: str(d.title), color: COLORS.includes(d.color) ? d.color : "default", pinned: !!d.pinned,
+    createdAt: +d.createdAt || Date.now(), updatedAt: +d.updatedAt || 0, sections };
+}
+function newSection(title) { return { id: uid(), title, collapsed: false, doneOpen: false, items: [] }; }
+function newItem(text = "") { return { id: uid(), text, done: false }; }
+
+/* ---------- storage: shared db when available, this browser otherwise ---------- */
+const lists = new Map();
+let db = null, mode = "loading", errorMsg = "";
+const timers = {}, dirty = new Map(), inflight = new Set();
+
+function loadLocal() {
+  try { const raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]"); raw.forEach(d => d && d.id && lists.set(d.id, normalize(d.id, d))); } catch {}
+}
+function saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify([...lists.values()])); } catch {} }
+
+async function initStore() {
+  const timeout = setTimeout(() => { if (mode === "loading") { mode = "error"; errorMsg = "Your lists didn't load. Check your connection and reopen the page."; renderGrid(); } }, 10000);
+  if (!window.claude || typeof window.claude.use !== "function") { clearTimeout(timeout); mode = "local"; standalone = true; loadLocal(); renderGrid(); return; }
+  try { db = await window.claude.use("db"); } catch { db = null; }
+  if (!db) { clearTimeout(timeout); mode = "local"; loadLocal(); renderGrid(); return; }
+  db.collection("lists").onSnapshot(snap => {
+    clearTimeout(timeout);
+    if (mode !== "db") mode = "db";
+    lists.clear();
+    snap.docs.forEach(d => { if (!dirty.has(d.id)) lists.set(d.id, normalize(d.id, d.data())); });
+    dirty.forEach((v, k) => lists.set(k, clone(v)));
+    renderGrid();
+  }, err => {
+    clearTimeout(timeout); mode = "error";
+    errorMsg = (err && err.code === "permission_denied") ? "You can view these lists but not change them." : "Your lists couldn't be loaded right now. Reopen the page to try again.";
+    renderGrid();
+  });
+}
+function queueSave(list) {
+  list.updatedAt = Date.now();
+  const data = clone(list);
+  dirty.set(list.id, data);
+  lists.set(list.id, clone(data));
+  clearTimeout(timers[list.id]);
+  timers[list.id] = setTimeout(() => flush(list.id), 450);
+}
+async function flush(id) {
+  clearTimeout(timers[id]);
+  if (inflight.has(id) || !dirty.has(id)) return;
+  const data = dirty.get(id); dirty.delete(id);
+  inflight.add(id);
+  try {
+    if (mode === "db") { const { id: _, ...body } = data; await db.collection("lists").doc(id).set(body); }
+    else saveLocal();
+  } catch (e) {
+    toast(e && e.code === "quota_exceeded" ? "Storage is full. Delete some lists to save more." : "That change didn't save. Check your connection and try again.");
+  } finally { inflight.delete(id); if (dirty.has(id)) flush(id); }
+}
+async function removeList(id) {
+  clearTimeout(timers[id]); dirty.delete(id); lists.delete(id);
+  try { if (mode === "db") await db.collection("lists").doc(id).delete(); else saveLocal(); }
+  catch { toast("That list couldn't be deleted. Try again."); }
+}
+
+/* ---------- board ---------- */
+const main = $("#main"), statusEl = $("#status"), q = $("#q");
+let cur = null, curTouched = false;
+
+function listMatches(l, term) {
+  if (!term) return true;
+  if (l.title.toLowerCase().includes(term)) return true;
+  return l.sections.some(s => s.title.toLowerCase().includes(term) || s.items.some(i => i.text.toLowerCase().includes(term)));
+}
+function card(l) {
+  const all = l.sections.flatMap(s => s.items).filter(i => i.text.trim());
+  const doneN = all.filter(i => i.done).length;
+  const el = h("button", { class: "card", style: `--card: var(--c-${l.color})`, onclick: () => openEditor(l.id) });
+  if (l.title) el.append(h("h3", { text: l.title }));
+  let budget = 9;
+  const onlyUntitled = l.sections.length === 1 && !l.sections[0].title;
+  for (const s of l.sections) {
+    const items = s.items.filter(i => i.text.trim());
+    if (!items.length && !s.title) continue;
+    if (budget <= 0) { el.append(h("div", { class: "more", text: "…" })); break; }
+    const box = h("div", { class: "psec" });
+    if (!onlyUntitled) { box.append(h("div", { class: "psec-h" }, h("span", { text: s.title || "Untitled section" }), h("span", { text: `${items.filter(i => i.done).length}/${items.length}` }))); budget--; }
+    const open = items.filter(i => !i.done);
+    const shown = s.collapsed ? [] : open.slice(0, Math.max(0, budget));
+    shown.forEach(i => box.append(h("div", { class: "pi" }, h("span", { class: "box" }), h("span", { text: i.text }))));
+    budget -= shown.length;
+    const hidden = open.length - shown.length, checked = items.length - open.length;
+    const bits = [];
+    if (hidden) bits.push(`${hidden} more`);
+    if (checked) bits.push(`${checked} checked`);
+    if (bits.length) box.append(h("div", { class: "more", text: "+ " + bits.join(", ") }));
+    el.append(box);
+  }
+  if (!l.title && !all.length) el.append(h("div", { class: "more", style: "padding-left:0", text: "Empty list" }));
+  if (all.length) el.append(h("div", { class: "foot" },
+    l.pinned ? h("span", { class: "pin", html: ICON.pin, title: "Pinned" }) : null,
+    h("span", { class: "bar" }, h("i", { style: `width:${Math.round(doneN / all.length * 100)}%` })),
+    h("span", { text: `${doneN} of ${all.length}` })));
+  else if (l.pinned) el.append(h("div", { class: "foot" }, h("span", { class: "pin", html: ICON.pin })));
+  return el;
+}
+function renderGrid() {
+  const term = q.value.trim().toLowerCase();
+  const msgs = { local: standalone ? "" : "Saved in this browser only. Sign in to claude.ai to keep your lists across devices.", error: errorMsg };
+  statusEl.hidden = !msgs[mode]; statusEl.textContent = msgs[mode] || "";
+  if (mode === "loading") { main.replaceChildren(h("div", { class: "empty" }, h("p", { text: "Loading your lists…" }))); return; }
+  const all = [...lists.values()].filter(l => listMatches(l, term)).sort((a, b) => b.updatedAt - a.updatedAt);
+  if (!all.length) {
+    main.replaceChildren(term
+      ? h("div", { class: "empty" }, h("h2", { text: "No matches" }), h("p", { text: `Nothing in your lists matches "${q.value.trim()}".` }))
+      : h("div", { class: "empty" },
+          h("div", { class: "illus", html: '<svg viewBox="0 0 86 70" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><rect x="4" y="4" width="78" height="62" rx="10"/><path d="M16 18h22M16 30l4 4 7-8M33 30h36M16 46h22M16 56l4 4 7-8M33 56h28" opacity=".7"/></svg>' }),
+          h("h2", { text: "No lists yet" }),
+          h("p", { text: "Make a checklist and split it into sections, like Produce, Dairy and Bakery for groceries. Press New list to start." })));
+    return;
+  }
+  const pinned = all.filter(l => l.pinned), others = all.filter(l => !l.pinned);
+  const out = [];
+  if (pinned.length) { out.push(h("div", { class: "group-label", text: "Pinned" }), h("div", { class: "board" }, pinned.map(card))); if (others.length) out.push(h("div", { class: "group-label", text: "Others" })); }
+  if (others.length) out.push(h("div", { class: "board" }, others.map(card)));
+  main.replaceChildren(...out);
+}
+q.addEventListener("input", renderGrid);
+
+/* ---------- editor ---------- */
+const overlay = $("#overlay"), sheet = $("#sheet"), secWrap = $("#secWrap"), titleIn = $("#titleIn"), pinBtn = $("#pinBtn"), scroller = $("#scroller"), editedEl = $("#edited");
+const swatches = $("#swatches");
+COLORS.forEach(c => swatches.append(h("button", { class: "sw", style: `background: var(--c-${c})`, "aria-label": c === "default" ? "No color" : c, title: c === "default" ? "No color" : c, "data-c": c,
+  onclick: () => { cur.color = c; touch(); paintChrome(); } })));
+
+function touch() { curTouched = true; queueSave(cur); editedEl.textContent = "Edited just now"; }
+function autosize(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
+
+function openEditor(id) {
+  const base = id && lists.get(id);
+  if (base) cur = clone(base);
+  else { cur = normalize(uid(), { createdAt: Date.now() }); cur.sections[0].items.push(newItem()); }
+  curTouched = false;
+  overlay.hidden = false; document.body.style.overflow = "hidden";
+  titleIn.value = cur.title;
+  editedEl.textContent = base && cur.updatedAt ? "Edited " + new Date(cur.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+  delArm = false; $("#delList").textContent = "Delete";
+  paintChrome();
+  renderEditor(base ? null : { title: true });
+  scroller.scrollTop = 0;
+}
+function paintChrome() {
+  sheet.style.setProperty("--card", `var(--c-${cur.color})`);
+  pinBtn.setAttribute("aria-pressed", cur.pinned);
+  swatches.querySelectorAll(".sw").forEach(b => b.setAttribute("aria-pressed", b.dataset.c === cur.color));
+}
+function isBlank(l) { return !l.title.trim() && l.sections.every(s => !s.title.trim() && s.items.every(i => !i.text.trim())); }
+function closeEditor() {
+  if (!cur) return;
+  closeMenus();
+  const l = cur; cur = null;
+  overlay.hidden = true; document.body.style.overflow = "";
+  if (isBlank(l)) { if (lists.has(l.id) && (curTouched || !dirty.has(l.id))) removeList(l.id); renderGrid(); return; }
+  let pruned = false;
+  l.sections.forEach(s => { const n = s.items.length; s.items = s.items.filter(i => i.text.trim()); if (s.items.length !== n) pruned = true; });
+  if (pruned && (curTouched || lists.has(l.id))) queueSave(l);
+  if (dirty.has(l.id)) flush(l.id);
+  renderGrid();
+}
+
+function renderEditor(focus) {
+  closeMenus();
+  secWrap.replaceChildren(...cur.sections.map((s, idx) => renderSection(s, idx)));
+  secWrap.querySelectorAll("textarea").forEach(autosize);
+  autosize(titleIn);
+  if (!focus) return;
+  let el = null;
+  if (focus.title) el = titleIn;
+  else if (focus.sec) el = secWrap.querySelector(`.sec[data-sid="${focus.sec}"] .sec-title`);
+  else if (focus.item) el = secWrap.querySelector(`.item[data-iid="${focus.item}"] .text`);
+  if (el) { el.focus(); const p = focus.pos == null ? el.value.length : focus.pos; try { el.setSelectionRange(p, p); } catch {} el.scrollIntoView({ block: "nearest" }); }
+}
+
+function renderSection(s, idx) {
+  const open = s.items.filter(i => !i.done), done = s.items.filter(i => i.done);
+  const total = s.items.filter(i => i.text.trim()).length, doneN = done.filter(i => i.text.trim()).length;
+  const sec = h("section", { class: "sec" + (s.collapsed ? " collapsed" : ""), "data-sid": s.id });
+  const titleInput = h("input", { class: "sec-title", value: s.title, placeholder: cur.sections.length === 1 ? "Add a section name (optional)" : "Section name", "aria-label": "Section name",
+    oninput: e => { s.title = e.target.value; touch(); },
+    onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); if (s.collapsed) { s.collapsed = false; } let first = open[0]; if (!first) { first = newItem(); s.items.unshift(first); touch(); } renderEditor({ item: first.id }); } } });
+  const menuBtn = h("button", { class: "icon-btn", "aria-label": "Section options", "aria-haspopup": "menu", html: ICON.dots, onclick: e => { e.stopPropagation(); toggleMenu(sec, s, idx); } });
+  sec.append(h("div", { class: "sec-head" },
+    h("button", { class: "chev", "aria-label": s.collapsed ? "Expand section" : "Collapse section", "aria-expanded": !s.collapsed, html: ICON.chev, onclick: () => { s.collapsed = !s.collapsed; touch(); renderEditor(); } }),
+    titleInput,
+    total ? h("span", { class: "count" + (doneN === total ? " full" : ""), text: `${doneN}/${total}` }) : null,
+    menuBtn));
+  sec.append(h("div", { class: "progress" }, h("i", { style: `width:${total ? Math.round(doneN / total * 100) : 0}%` })));
+  const body = h("div", { class: "sec-body" });
+  if (s.collapsed) body.hidden = true;
+  body.append(h("ul", { class: "items open", "data-sid": s.id }, open.map(i => itemRow(i, s))));
+  body.append(h("button", { class: "add-item", html: ICON.plus + "<span>List item</span>", onclick: () => { const it = newItem(); const lastOpen = open[open.length - 1]; s.items.splice(lastOpen ? s.items.indexOf(lastOpen) + 1 : 0, 0, it); touch(); renderEditor({ item: it.id }); } }));
+  if (done.length) {
+    body.append(h("button", { class: "done-toggle", "aria-expanded": s.doneOpen, onclick: () => { s.doneOpen = !s.doneOpen; touch(); renderEditor(); } },
+      h("span", { html: ICON.chev }), h("span", { text: `${done.length} checked item${done.length === 1 ? "" : "s"}` })));
+    if (s.doneOpen) body.append(h("ul", { class: "items done-list" }, done.map(i => itemRow(i, s))));
+  }
+  sec.append(body);
+  return sec;
+}
+
+function itemRow(it, s) {
+  const ta = h("textarea", { class: "text", rows: 1, value: it.text, placeholder: "List item", "aria-label": "List item",
+    oninput: e => { it.text = e.target.value.replace(/\n/g, " "); autosize(e.target); touch(); },
+    onkeydown: e => onItemKey(e, it, s),
+    onpaste: e => {
+      const t = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+      const lines = t.split(/\r?\n/).map(x => x.replace(/^\s*([-*•]|\[[ xX]?\])\s*/, "").trim()).filter(Boolean);
+      if (lines.length < 2) return;
+      e.preventDefault();
+      const ta = e.target, before = ta.value.slice(0, ta.selectionStart), after = ta.value.slice(ta.selectionEnd);
+      it.text = (before + lines[0]).trim();
+      const extra = lines.slice(1).map(newItem);
+      extra[extra.length - 1].text += after;
+      s.items.splice(s.items.indexOf(it) + 1, 0, ...extra);
+      touch(); renderEditor({ item: extra[extra.length - 1].id });
+    } });
+  return h("li", { class: "item", "data-iid": it.id },
+    it.done ? null : h("span", { class: "handle", title: "Drag to reorder or move to another section", html: ICON.grip, onpointerdown: e => startDrag(e, e.currentTarget.parentElement) }),
+    h("button", { class: "check", role: "checkbox", "aria-checked": it.done, "aria-label": it.done ? "Uncheck" : "Check off", html: `<span class="box">${it.done ? ICON.tick : ""}</span>`,
+      onclick: () => { it.done = !it.done; if (it.done) { s.items.splice(s.items.indexOf(it), 1); s.items.push(it); } touch(); renderEditor(); } }),
+    ta,
+    h("button", { class: "del", "aria-label": "Delete item", title: "Delete item", html: ICON.x, onclick: () => { s.items.splice(s.items.indexOf(it), 1); touch(); renderEditor(); } }));
+}
+
+function openItemsAcross() { return cur.sections.flatMap(s => s.collapsed ? [] : s.items.filter(i => !i.done)); }
+function onItemKey(e, it, s) {
+  const ta = e.target;
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    if (it.done) return;
+    const a = ta.selectionStart, b = ta.selectionEnd;
+    const after = ta.value.slice(b);
+    it.text = ta.value.slice(0, a);
+    const n = newItem(after);
+    s.items.splice(s.items.indexOf(it) + 1, 0, n);
+    touch(); renderEditor({ item: n.id, pos: 0 });
+  } else if (e.key === "Backspace" && ta.selectionStart === 0 && ta.selectionEnd === 0 && !it.done) {
+    const open = s.items.filter(i => !i.done);
+    const pos = open.indexOf(it);
+    if (pos <= 0) { if (!it.text && open.length > 1) { e.preventDefault(); s.items.splice(s.items.indexOf(it), 1); touch(); renderEditor({ item: open[1].id, pos: 0 }); } return; }
+    e.preventDefault();
+    const prev = open[pos - 1], join = prev.text.length;
+    prev.text += it.text;
+    s.items.splice(s.items.indexOf(it), 1);
+    touch(); renderEditor({ item: prev.id, pos: join });
+  } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.altKey && !it.done) {
+    const atEdge = e.key === "ArrowUp" ? ta.selectionStart === 0 : ta.selectionEnd === ta.value.length;
+    if (!atEdge) return;
+    const seq = openItemsAcross(), i = seq.indexOf(it), next = seq[i + (e.key === "ArrowUp" ? -1 : 1)];
+    if (next) { e.preventDefault(); const el = secWrap.querySelector(`.item[data-iid="${next.id}"] .text`); el && el.focus(); }
+  } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && !it.done) {
+    e.preventDefault();
+    const open = s.items.filter(i => !i.done), i = open.indexOf(it), j = i + (e.key === "ArrowUp" ? -1 : 1);
+    if (j < 0 || j >= open.length) return;
+    const ai = s.items.indexOf(it), bi = s.items.indexOf(open[j]);
+    [s.items[ai], s.items[bi]] = [s.items[bi], s.items[ai]];
+    touch(); renderEditor({ item: it.id, pos: ta.selectionStart });
+  }
+}
+
+/* section menu */
+function closeMenus() { document.querySelectorAll(".menu").forEach(m => m.remove()); }
+function toggleMenu(sec, s, idx) {
+  const had = sec.querySelector(".menu"); closeMenus(); if (had) return;
+  const n = cur.sections.length, hasDone = s.items.some(i => i.done);
+  const act = fn => () => { closeMenus(); fn(); };
+  const menu = h("div", { class: "menu", role: "menu", onclick: e => e.stopPropagation() },
+    h("button", { role: "menuitem", text: "Move section up", disabled: idx === 0, onclick: act(() => { cur.sections.splice(idx - 1, 0, cur.sections.splice(idx, 1)[0]); touch(); renderEditor({ sec: s.id }); }) }),
+    h("button", { role: "menuitem", text: "Move section down", disabled: idx === n - 1, onclick: act(() => { cur.sections.splice(idx + 1, 0, cur.sections.splice(idx, 1)[0]); touch(); renderEditor({ sec: s.id }); }) }),
+    h("button", { role: "menuitem", text: "Uncheck all items", disabled: !hasDone, onclick: act(() => { s.items.forEach(i => i.done = false); touch(); renderEditor(); }) }),
+    h("button", { role: "menuitem", text: "Delete checked items", disabled: !hasDone, onclick: act(() => { const before = clone(cur); s.items = s.items.filter(i => !i.done); touch(); renderEditor(); undoToast("Checked items deleted", before); }) }),
+    h("button", { role: "menuitem", class: "danger", text: "Delete section", onclick: act(() => {
+      const before = clone(cur); cur.sections.splice(idx, 1); if (!cur.sections.length) cur.sections.push(newSection("")); touch(); renderEditor(); undoToast(`Section "${s.title || "Untitled"}" deleted`, before); }) }));
+  sec.querySelector(".sec-head").append(menu);
+  menu.querySelector("button:not(:disabled)")?.focus();
+}
+document.addEventListener("click", closeMenus);
+
+/* drag to reorder, including across sections */
+function startDrag(e, li) {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  e.preventDefault();
+  const handle = e.currentTarget;
+  try { handle.setPointerCapture(e.pointerId); } catch {}
+  const r = li.getBoundingClientRect();
+  const ghost = li.cloneNode(true);
+  ghost.classList.add("ghost");
+  ghost.querySelector("textarea").value = li.querySelector("textarea").value;
+  Object.assign(ghost.style, { width: r.width + "px", left: r.left + "px", top: r.top + "px" });
+  sheet.append(ghost);
+  li.classList.add("dragging"); document.body.classList.add("is-dragging");
+  const offY = e.clientY - r.top;
+  let lx = e.clientX, ly = e.clientY;
+  const place = () => {
+    ghost.style.top = (ly - offY) + "px";
+    const el = document.elementFromPoint(lx, ly); if (!el || !secWrap.contains(el)) return;
+    const t = el.closest(".items.open .item");
+    if (t && t !== li) { const tr = t.getBoundingClientRect(); if (ly < tr.top + tr.height / 2) t.before(li); else t.after(li); return; }
+    if (!t) {
+      const sec = el.closest(".sec"); if (!sec) return;
+      const ul = sec.querySelector(".items.open"); if (!ul || ul.contains(li) || ul.offsetParent === null) return;
+      const head = sec.querySelector(".sec-head").getBoundingClientRect();
+      if (ly < head.bottom + 8) ul.prepend(li); else ul.append(li);
+    }
+  };
+  const tick = setInterval(() => {
+    const sr = scroller.getBoundingClientRect();
+    if (ly < sr.top + 50) { scroller.scrollTop -= 10; place(); }
+    else if (ly > sr.bottom - 50) { scroller.scrollTop += 10; place(); }
+  }, 16);
+  const move = ev => { lx = ev.clientX; ly = ev.clientY; place(); };
+  const up = () => {
+    clearInterval(tick);
+    handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up);
+    ghost.remove(); document.body.classList.remove("is-dragging");
+    const byId = new Map(); cur.sections.forEach(s => s.items.forEach(i => byId.set(i.id, i)));
+    const before = JSON.stringify(cur.sections);
+    cur.sections.forEach(s => {
+      const ul = secWrap.querySelector(`.items.open[data-sid="${s.id}"]`); if (!ul) return;
+      const order = [...ul.children].map(x => byId.get(x.dataset.iid)).filter(Boolean);
+      s.items = [...order, ...s.items.filter(i => i.done)];
+    });
+    if (JSON.stringify(cur.sections) !== before) touch();
+    renderEditor();
+  };
+  handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
+}
+
+/* chrome controls */
+titleIn.addEventListener("input", () => { cur.title = titleIn.value.replace(/\n/g, " "); autosize(titleIn); touch(); });
+titleIn.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); const s = cur.sections[0]; const first = s.items.find(i => !i.done); if (first) renderEditor({ item: first.id }); else { const it = newItem(); s.items.unshift(it); renderEditor({ item: it.id }); } } });
+pinBtn.addEventListener("click", () => { cur.pinned = !cur.pinned; touch(); paintChrome(); });
+$("#addSec").addEventListener("click", () => { const s = newSection(""); s.items.push(newItem()); cur.sections.push(s); touch(); renderEditor({ sec: s.id }); });
+$("#doneBtn").addEventListener("click", closeEditor);
+$("#newBtn").addEventListener("click", () => openEditor(null));
+overlay.addEventListener("mousedown", e => { if (e.target === overlay) closeEditor(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && cur) { if (document.querySelector(".menu")) closeMenus(); else closeEditor(); } });
+let delArm = false, delTimer;
+$("#delList").addEventListener("click", e => {
+  const btn = e.currentTarget;
+  if (!delArm) { delArm = true; btn.textContent = "Tap again to delete"; clearTimeout(delTimer); delTimer = setTimeout(() => { delArm = false; btn.textContent = "Delete"; }, 3000); return; }
+  delArm = false; btn.textContent = "Delete";
+  const l = clone(cur); cur = null; overlay.hidden = true; document.body.style.overflow = "";
+  removeList(l.id).then(renderGrid); renderGrid();
+  toast(`Deleted "${l.title || "Untitled list"}"`, () => { lists.set(l.id, l); queueSave(l); flush(l.id); renderGrid(); });
+});
+
+/* toasts */
+let toastEl, toastTimer;
+function toast(msg, undo) {
+  toastEl?.remove(); clearTimeout(toastTimer);
+  toastEl = h("div", { class: "toast", role: "status" }, h("span", { text: msg }), undo ? h("button", { text: "Undo", onclick: () => { toastEl.remove(); undo(); } }) : null);
+  document.body.append(toastEl);
+  toastTimer = setTimeout(() => toastEl?.remove(), 5000);
+}
+function undoToast(msg, before) {
+  const id = cur.id;
+  toast(msg, () => { if (cur && cur.id === id) { cur = before; touch(); paintChrome(); renderEditor(); } else { lists.set(id, before); queueSave(before); flush(id); renderGrid(); } });
+}
+
+window.addEventListener("pagehide", () => { [...dirty.keys()].forEach(flush); });
+renderGrid();
+initStore();
+})();
+</script>
+</body>
+</html>
