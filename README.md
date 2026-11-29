@@ -15,4 +15,6 @@ Checklists in the style of Google Keep, with one addition: each list can be spli
 
 ## Storage
 
-The app is a single `index.html` with no build step. When hosted on its own (like GitHub Pages) it saves lists in your browser's local storage. When run as a claude.ai artifact it syncs lists to your account instead.
+Your lists stay on your device. The app is a single `index.html` with no build step and no server: everything is saved in your browser's local storage and is never sent anywhere.
+
+On a phone, add the page to your home screen so the browser keeps its storage. Clearing the browser's site data deletes your lists.

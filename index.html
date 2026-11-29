@@ -182,7 +182,6 @@ body.is-dragging { user-select: none; cursor: grabbing; }
 (() => {
 const COLORS = ["default", "sage", "sky", "lilac", "sand", "rose", "mist"];
 const LOCAL_KEY = "sharp-lists-v1";
-let standalone = false;
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -226,34 +225,29 @@ function normalize(id, d) {
 function newSection(title) { return { id: uid(), title, collapsed: false, doneOpen: false, items: [] }; }
 function newItem(text = "") { return { id: uid(), text, done: false }; }
 
-/* ---------- storage: shared db when available, this browser otherwise ---------- */
+/* ---------- storage: this device only (localStorage); nothing leaves the device ---------- */
 const lists = new Map();
-let db = null, mode = "loading", errorMsg = "";
+let mode = "loading";
 const timers = {}, dirty = new Map(), inflight = new Set();
 
 function loadLocal() {
   try { const raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]"); raw.forEach(d => d && d.id && lists.set(d.id, normalize(d.id, d))); } catch {}
 }
-function saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify([...lists.values()])); } catch {} }
+function saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify([...lists.values()])); return true; } catch { return false; } }
 
-async function initStore() {
-  const timeout = setTimeout(() => { if (mode === "loading") { mode = "error"; errorMsg = "Your lists didn't load. Check your connection and reopen the page."; renderGrid(); } }, 10000);
-  if (!window.claude || typeof window.claude.use !== "function") { clearTimeout(timeout); mode = "local"; standalone = true; loadLocal(); renderGrid(); return; }
-  try { db = await window.claude.use("db"); } catch { db = null; }
-  if (!db) { clearTimeout(timeout); mode = "local"; loadLocal(); renderGrid(); return; }
-  db.collection("lists").onSnapshot(snap => {
-    clearTimeout(timeout);
-    if (mode !== "db") mode = "db";
-    lists.clear();
-    snap.docs.forEach(d => { if (!dirty.has(d.id)) lists.set(d.id, normalize(d.id, d.data())); });
-    dirty.forEach((v, k) => lists.set(k, clone(v)));
-    renderGrid();
-  }, err => {
-    clearTimeout(timeout); mode = "error";
-    errorMsg = (err && err.code === "permission_denied") ? "You can view these lists but not change them." : "Your lists couldn't be loaded right now. Reopen the page to try again.";
-    renderGrid();
-  });
+function initStore() {
+  mode = "local";
+  loadLocal();
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch {}
+  renderGrid();
 }
+// Another tab on this device changed the lists: reload them (the open list keeps your edits).
+window.addEventListener("storage", e => {
+  if (e.key !== LOCAL_KEY) return;
+  lists.clear(); loadLocal();
+  if (cur) lists.set(cur.id, clone(cur));
+  renderGrid();
+});
 function queueSave(list) {
   list.updatedAt = Date.now();
   const data = clone(list);
@@ -268,16 +262,14 @@ async function flush(id) {
   const data = dirty.get(id); dirty.delete(id);
   inflight.add(id);
   try {
-    if (mode === "db") { const { id: _, ...body } = data; await db.collection("lists").doc(id).set(body); }
-    else saveLocal();
+    if (!saveLocal()) throw new Error("save_failed");
   } catch (e) {
-    toast(e && e.code === "quota_exceeded" ? "Storage is full. Delete some lists to save more." : "That change didn't save. Check your connection and try again.");
+    toast("That change didn't save. Your device storage may be full or blocked for this page.");
   } finally { inflight.delete(id); if (dirty.has(id)) flush(id); }
 }
 async function removeList(id) {
   clearTimeout(timers[id]); dirty.delete(id); lists.delete(id);
-  try { if (mode === "db") await db.collection("lists").doc(id).delete(); else saveLocal(); }
-  catch { toast("That list couldn't be deleted. Try again."); }
+  if (!saveLocal()) toast("That list couldn't be deleted. Try again.");
 }
 
 /* ---------- board ---------- */
@@ -323,8 +315,7 @@ function card(l) {
 }
 function renderGrid() {
   const term = q.value.trim().toLowerCase();
-  const msgs = { local: standalone ? "" : "Saved in this browser only. Sign in to claude.ai to keep your lists across devices.", error: errorMsg };
-  statusEl.hidden = !msgs[mode]; statusEl.textContent = msgs[mode] || "";
+  statusEl.hidden = false; statusEl.textContent = "Saved only on this device. Lists never leave it.";
   if (mode === "loading") { main.replaceChildren(h("div", { class: "empty" }, h("p", { text: "Loading your lists…" }))); return; }
   const all = [...lists.values()].filter(l => listMatches(l, term)).sort((a, b) => b.updatedAt - a.updatedAt);
   if (!all.length) {
