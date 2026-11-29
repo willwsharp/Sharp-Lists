@@ -17,13 +17,9 @@ Checklists in the style of Google Keep, with one addition: each list can be spli
 
 Everything is saved automatically in the browser's **localStorage** on your phone every time you make a change, so the app works offline and nothing is lost if you close it.
 
-### Google Drive backup (optional)
+### Backup reminder
 
-Tap the backup button (top right) → **Connect Google Drive**. From then on, every change is also copied to a private *app data* folder in your own Google Drive (the app only asks for the `drive.appdata` permission, so it can't see any of your other Drive files, and the folder doesn't show up in your Drive file list). Sign in on a new phone and your lists come back. Lists you delete stay deleted on every phone.
-
-Google's sign-in tokens last an hour. If you make changes after that, the app renews access the next time you tap something, which shows a brief Google sign-in flash.
-
-There is no server: the page talks to Google Drive directly from your phone.
+Once a week the app shows a **Time for a backup** banner. Tap **Back up now** and choose Google Drive (or any app) from the share menu to save a copy. **Later** hides it for two days.
 
 ### Export / import
 
