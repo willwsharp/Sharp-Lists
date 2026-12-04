@@ -174,6 +174,9 @@ body.is-dragging { user-select: none; cursor: grabbing; }
   .sheet-scroll { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
   .sheet-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
+/* Which version is running: small and see-through in the bottom corner. Change it with CACHE in sw.js. */
+#ver { position: fixed; z-index: 10; pointer-events: none; font-size: 12px; color: var(--muted); opacity: .7; font-variant-numeric: tabular-nums;
+  right: max(10px, env(safe-area-inset-right, 0px)); bottom: max(6px, env(safe-area-inset-bottom, 0px)); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -192,6 +195,8 @@ body.is-dragging { user-select: none; cursor: grabbing; }
   </div>
   <main id="main"></main>
 </div>
+
+<div id="ver">v7 · Dec 4</div>
 
 <div class="overlay" id="dataOverlay" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="dataTitle">
