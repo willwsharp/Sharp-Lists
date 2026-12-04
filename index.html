@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Sharp Lists">
 <title>Sharp Lists</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <style>
 /* Layout: a Keep-style masonry board of list cards; opening a card brings up a sheet where each list is split into named, collapsible sections. */
 :root {
@@ -316,16 +316,15 @@ window.addEventListener("storage", e => {
 });
 function queueSave(list) {
   list.updatedAt = Date.now();
-  const data = clone(list);
-  dirty.set(list.id, data);
-  lists.set(list.id, clone(data));
+  dirty.set(list.id, true);
+  lists.set(list.id, clone(list));
   clearTimeout(timers[list.id]);
   timers[list.id] = setTimeout(() => flush(list.id), 450);
 }
 async function flush(id) {
   clearTimeout(timers[id]);
   if (inflight.has(id) || !dirty.has(id)) return;
-  const data = dirty.get(id); dirty.delete(id);
+  dirty.delete(id);
   inflight.add(id);
   try {
     if (!saveLocal()) throw new Error("save_failed");
@@ -402,7 +401,7 @@ function renderGrid() {
   if (others.length) out.push(h("div", { class: "board" }, others.map(card)));
   main.replaceChildren(...out);
 }
-q.addEventListener("input", renderGrid);
+let qTimer; q.addEventListener("input", () => { clearTimeout(qTimer); qTimer = setTimeout(renderGrid, 120); });
 
 /* ---------- editor ---------- */
 const overlay = $("#overlay"), sheet = $("#sheet"), secWrap = $("#secWrap"), titleIn = $("#titleIn"), pinBtn = $("#pinBtn"), scroller = $("#scroller"), editedEl = $("#edited");
@@ -412,6 +411,12 @@ COLORS.forEach(c => swatches.append(h("button", { class: "sw", style: `backgroun
 
 function touch() { curTouched = true; queueSave(cur); editedEl.textContent = "Edited just now"; }
 function autosize(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
+// Write all, read all, write all: one layout pass instead of one per textarea.
+function autosizeAll(ts) {
+  ts.forEach(t => t.style.height = "auto");
+  const hs = ts.map(t => t.scrollHeight);
+  ts.forEach((t, i) => t.style.height = hs[i] + "px");
+}
 
 function openEditor(id) {
   const base = id && lists.get(id);
@@ -447,9 +452,10 @@ function closeEditor() {
 
 function renderEditor(focus) {
   closeMenus();
+  const keep = scroller.scrollTop;
   secWrap.replaceChildren(...cur.sections.map((s, idx) => renderSection(s, idx)));
-  secWrap.querySelectorAll("textarea").forEach(autosize);
-  autosize(titleIn);
+  autosizeAll([titleIn, ...secWrap.querySelectorAll("textarea")]);
+  scroller.scrollTop = keep;
   if (!focus) return;
   let el = null;
   if (focus.title) el = titleIn;
@@ -598,7 +604,7 @@ function startDrag(e, li) {
   const move = ev => { lx = ev.clientX; ly = ev.clientY; place(); };
   const up = () => {
     clearInterval(tick);
-    handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up);
+    document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up);
     ghost.remove(); document.body.classList.remove("is-dragging");
     const byId = new Map(); cur.sections.forEach(s => s.items.forEach(i => byId.set(i.id, i)));
     const before = JSON.stringify(cur.sections);
@@ -610,7 +616,8 @@ function startDrag(e, li) {
     if (JSON.stringify(cur.sections) !== before) touch();
     renderEditor();
   };
-  handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
+  // Listen on document: moving the row in the DOM drops pointer capture on the handle.
+  document.addEventListener("pointermove", move); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
 }
 
 /* chrome controls */
@@ -646,6 +653,8 @@ function undoToast(msg, before) {
 }
 
 window.addEventListener("pagehide", () => { [...dirty.keys()].forEach(flush); });
+// Phones often kill a backgrounded app without pagehide: save as soon as it is hidden.
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") [...dirty.keys()].forEach(flush); });
 /* ---------- backups ---------- */
 const BACKUP_KEY = "sharp-lists-last-backup";
 const dataOverlay = $("#dataOverlay");
