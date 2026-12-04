@@ -196,7 +196,7 @@ body.is-dragging { user-select: none; cursor: grabbing; }
   <main id="main"></main>
 </div>
 
-<div id="ver">v7 · Dec 4</div>
+<div id="ver">v8 · Dec 4</div>
 
 <div class="overlay" id="dataOverlay" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="dataTitle">
@@ -444,6 +444,7 @@ function paintChrome() {
 function isBlank(l) { return !l.title.trim() && l.sections.every(s => !s.title.trim() && s.items.every(i => !i.text.trim())); }
 function closeEditor() {
   if (!cur) return;
+  setTimeout(() => window.dispatchEvent(new Event("sharp-idle")), 0);
   closeMenus();
   const l = cur; cur = null;
   overlay.hidden = true; document.body.style.overflow = "";
@@ -639,7 +640,7 @@ $("#delList").addEventListener("click", e => {
   const btn = e.currentTarget;
   if (!delArm) { delArm = true; btn.textContent = "Tap again to delete"; clearTimeout(delTimer); delTimer = setTimeout(() => { delArm = false; btn.textContent = "Delete"; }, 3000); return; }
   delArm = false; btn.textContent = "Delete";
-  const l = clone(cur); cur = null; overlay.hidden = true; document.body.style.overflow = "";
+  const l = clone(cur); cur = null; overlay.hidden = true; document.body.style.overflow = ""; setTimeout(() => window.dispatchEvent(new Event("sharp-idle")), 0);
   removeList(l.id).then(renderGrid); renderGrid();
   toast(`Deleted "${l.title || "Untitled list"}"`, () => { lists.set(l.id, l); queueSave(l); flush(l.id); renderGrid(); });
 });
@@ -883,11 +884,13 @@ async function quickBackup() {
 $("#nudgeSave").addEventListener("click", quickBackup);
 $("#nudgeLater").addEventListener("click", () => { try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + 2 * 86400000)); } catch {} renderNudge(); });
 function openData() { if (GOOGLE_CLIENT_ID) loadGis().catch(() => {}); renderBackupStatus(); dataOverlay.hidden = false; document.body.style.overflow = "hidden"; $("#dlBtn").focus(); }
-function closeData() { dataOverlay.hidden = true; if (!cur) document.body.style.overflow = ""; }
+function closeData() { dataOverlay.hidden = true; if (!cur) document.body.style.overflow = ""; window.dispatchEvent(new Event("sharp-idle")); }
 $("#dataBtn").addEventListener("click", openData);
 $("#dataClose").addEventListener("click", closeData);
 dataOverlay.addEventListener("mousedown", e => { if (e.target === dataOverlay) closeData(); });
 
+// The updater asks this before it reloads: never reload under an open list or panel.
+window.sharpListsBusy = () => !!cur || !dataOverlay.hidden;
 renderGrid();
 initStore();
 if (drive.on) { loadGis().catch(() => {}); if (tokenValid()) syncNow(); }
@@ -895,7 +898,25 @@ renderNudge();
 })();
 </script>
 <script>
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  // Check GitHub for a newer version when the app opens, and each time it comes back to the screen.
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    reg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+  }).catch(() => {});
+  // A new version is ready: reload now if no list or panel is open. If one is open, reload when
+  // it closes or when the app goes to the background. Edits save before the reload (pagehide).
+  const hadWorker = !!navigator.serviceWorker.controller;
+  let updateReady = false, reloaded = false;
+  const reload = () => { if (!reloaded) { reloaded = true; location.reload(); } };
+  const busy = () => !!(window.sharpListsBusy && window.sharpListsBusy());
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadWorker) return;
+    if (document.visibilityState === "hidden" || !busy()) reload(); else updateReady = true;
+  });
+  document.addEventListener("visibilitychange", () => { if (updateReady && document.visibilityState === "hidden") reload(); });
+  window.addEventListener("sharp-idle", () => { if (updateReady && !busy()) reload(); });
+}
 </script>
 </body>
 </html>
