@@ -78,6 +78,7 @@ header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px
 .panel .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .btn-line { border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .btn-line:hover { border-color: var(--accent); color: var(--accent); }
+.share-link { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 13px; background: transparent; color: var(--fg); }
 .panel .foot { display: flex; justify-content: flex-end; }
 
 .group-label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 8px 0 10px 4px; }
@@ -196,7 +197,7 @@ body.is-dragging { user-select: none; cursor: grabbing; }
   <main id="main"></main>
 </div>
 
-<div id="ver">v8 · Dec 4</div>
+<div id="ver">v9 · Dec 8</div>
 
 <div class="overlay" id="dataOverlay" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="dataTitle">
@@ -238,10 +239,15 @@ body.is-dragging { user-select: none; cursor: grabbing; }
     <div class="edited" id="edited"></div>
     <div class="sheet-foot">
       <div class="swatches" id="swatches" role="group" aria-label="Card color"></div>
+      <button class="btn-text" id="shareOpen" hidden>Share</button>
       <button class="btn-text danger" id="delList">Delete</button>
       <button class="btn-text" id="doneBtn">Done</button>
     </div>
   </div>
+</div>
+
+<div class="overlay" id="shareOverlay" hidden>
+  <div class="panel" id="sharePanel" role="dialog" aria-modal="true" aria-label="Share list"></div>
 </div>
 
 <script>
@@ -258,6 +264,7 @@ const ICON = {
   chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
   plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   dots: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+  people: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.2.7 3.5 2.6 3.5 5.6"/></svg>',
   pin: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M11 13h2v8h-2z"/></svg>',
 };
 function h(tag, props = {}, ...kids) {
@@ -334,6 +341,7 @@ async function flush(id) {
   try {
     if (!saveLocal()) throw new Error("save_failed");
     driveSchedule();
+    if (shares[id]) shareSchedule(id);
   } catch (e) {
     toast("That change didn't save. Your device storage may be full or blocked for this page.");
   } finally { inflight.delete(id); if (dirty.has(id)) flush(id); }
@@ -341,6 +349,7 @@ async function flush(id) {
 async function removeList(id) {
   clearTimeout(timers[id]); dirty.delete(id); lists.delete(id);
   tombs[id] = Date.now(); saveTombs();
+  if (shares[id]) { delete shares[id]; saveShares(); } // deleting a shared list only removes it from this phone
   if (!saveLocal()) toast("That list couldn't be deleted. Try again.");
   else driveSchedule();
 }
@@ -379,11 +388,12 @@ function card(l) {
     el.append(box);
   }
   if (!l.title && !all.length) el.append(h("div", { class: "more", style: "padding-left:0", text: "Empty list" }));
+  const people = shares[l.id] ? h("span", { class: "pin", html: ICON.people, title: "Shared" }) : null;
   if (all.length) el.append(h("div", { class: "foot" },
-    l.pinned ? h("span", { class: "pin", html: ICON.pin, title: "Pinned" }) : null,
+    l.pinned ? h("span", { class: "pin", html: ICON.pin, title: "Pinned" }) : null, people,
     h("span", { class: "bar" }, h("i", { style: `width:${Math.round(doneN / all.length * 100)}%` })),
     h("span", { text: `${doneN} of ${all.length}` })));
-  else if (l.pinned) el.append(h("div", { class: "foot" }, h("span", { class: "pin", html: ICON.pin })));
+  else if (l.pinned || people) el.append(h("div", { class: "foot" }, l.pinned ? h("span", { class: "pin", html: ICON.pin }) : null, people));
   return el;
 }
 function renderGrid() {
@@ -634,7 +644,7 @@ $("#addSec").addEventListener("click", () => { const s = newSection(""); s.items
 $("#doneBtn").addEventListener("click", closeEditor);
 $("#newBtn").addEventListener("click", () => openEditor(null));
 overlay.addEventListener("mousedown", e => { if (e.target === overlay) closeEditor(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !dataOverlay.hidden) { closeData(); return; } if (e.key === "Escape" && cur) { if (document.querySelector(".menu")) closeMenus(); else closeEditor(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !shareOverlay.hidden) { closeShare(); return; } if (e.key === "Escape" && !dataOverlay.hidden) { closeData(); return; } if (e.key === "Escape" && cur) { if (document.querySelector(".menu")) closeMenus(); else closeEditor(); } });
 let delArm = false, delTimer;
 $("#delList").addEventListener("click", e => {
   const btn = e.currentTarget;
@@ -889,10 +899,213 @@ $("#dataBtn").addEventListener("click", openData);
 $("#dataClose").addEventListener("click", closeData);
 dataOverlay.addEventListener("mousedown", e => { if (e.target === dataOverlay) closeData(); });
 
+/* ---------- shared lists ---------- */
+// Two phones edit the same list. Each sync merges three copies: the last synced copy (base),
+// this phone's copy, and the server's copy. A change made on one side wins over "no change"
+// on the other side. A new or deleted item or section on one side is kept. Nothing is lost
+// when two people edit different items at the same time.
+// <merge>
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+const pick = (b, l, r) => (same(l, b) ? r : l); // if both sides changed it, this phone wins
+function mergeOrder(b, l, r, keep) {
+  const lMoved = !same(l.filter(x => b.includes(x)), b.filter(x => l.includes(x)));
+  const [first, second] = lMoved ? [l, r] : [r, l];
+  const out = first.filter(keep);
+  let prev = null;
+  for (const x of second) {
+    if (!keep(x)) continue;
+    if (!out.includes(x)) out.splice(prev == null ? 0 : out.indexOf(prev) + 1, 0, x);
+    prev = x;
+  }
+  return out;
+}
+function mergeLists(base, a, b) {
+  const secs = L => new Map((L ? L.sections : []).map(s => [s.id, s]));
+  const items = L => { const m = new Map(); (L ? L.sections : []).forEach(s => s.items.forEach(i => m.set(i.id, { i, sid: s.id }))); return m; };
+  const alive = (inBase, inA, inB) => (inA && inB) || ((inA || inB) && !inBase);
+  const bS = secs(base), aS = secs(a), rS = secs(b), bI = items(base), aI = items(a), rI = items(b);
+  let order = mergeOrder([...bS.keys()], [...aS.keys()], [...rS.keys()], id => alive(bS.has(id), aS.has(id), rS.has(id)));
+  const sections = order.map(id => {
+    const sa = aS.get(id), sr = rS.get(id), sb = bS.get(id);
+    return { id, title: sa && sr ? pick(sb ? sb.title : "", sa.title, sr.title) : (sa || sr).title,
+      collapsed: sa ? sa.collapsed : false, doneOpen: sa ? sa.doneOpen : false, items: [] };
+  });
+  if (!sections.length) { const s = newSection(""); sections.push(s); order = [s.id]; }
+  const home = new Map(), data = new Map();
+  for (const id of new Set([...aI.keys(), ...rI.keys()])) {
+    if (!alive(bI.has(id), aI.has(id), rI.has(id))) continue;
+    const x = aI.get(id), y = rI.get(id), z = bI.get(id);
+    let sid, item;
+    if (x && y) {
+      item = { id, text: pick(z ? z.i.text : "", x.i.text, y.i.text), done: pick(z ? z.i.done : false, x.i.done, y.i.done) };
+      sid = z && x.sid !== z.sid ? x.sid : y.sid; // moved on this phone? keep that. Otherwise follow the server.
+    } else { const o = x || y; item = { id, text: o.i.text, done: o.i.done }; sid = o.sid; }
+    home.set(id, order.includes(sid) ? sid : order[0]); data.set(id, item);
+  }
+  const col = (L, sid) => { const s = L && L.sections.find(q => q.id === sid); return s ? s.items.map(i => i.id) : []; };
+  for (const s of sections) {
+    const ids = mergeOrder(col(base, s.id), col(a, s.id), col(b, s.id), id => home.get(id) === s.id);
+    for (const [id, sid] of home) if (sid === s.id && !ids.includes(id)) ids.push(id); // items from a deleted section
+    s.items = ids.map(id => data.get(id));
+  }
+  return normalize(a.id, { title: pick(base ? base.title : "", a.title, b.title), color: pick(base ? base.color : "default", a.color, b.color),
+    pinned: pick(base ? base.pinned : false, a.pinned, b.pinned), createdAt: Math.min(a.createdAt, b.createdAt),
+    updatedAt: Math.max(a.updatedAt, b.updatedAt), sections });
+}
+// </merge>
+const canon = l => JSON.stringify([l.title, l.color, l.pinned, l.sections.map(s => [s.id, s.title, s.items.map(i => [i.id, i.text, i.done])])]);
+
+// Set this to the address of your sync service (see README). Empty = sharing is off and hidden.
+const SYNC_URL = "";
+const SHARE_KEY = "sharp-lists-shares";
+let shares = {}; // list id -> { sid: secret id in the link, rev: server version we last saw, base: copy at that version }
+try { shares = JSON.parse(localStorage.getItem(SHARE_KEY) || "{}") || {}; } catch {}
+function saveShares() { try { localStorage.setItem(SHARE_KEY, JSON.stringify(shares)); } catch {} }
+const shareState = {}; // list id -> { busy, again, timer, last, offline }
+const newSid = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, "-").replace(/\//g, "_");
+const shareLink = sid => location.origin + location.pathname + "#join=" + sid;
+const localOf = id => (cur && cur.id === id ? cur : lists.get(id));
+async function sfetch(path, opts) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  try { return await fetch(SYNC_URL.replace(/\/$/, "") + path, { ...opts, signal: ctl.signal, cache: "no-store" }); } finally { clearTimeout(t); }
+}
+// Put a merged list on this phone. If it is open, redraw it and keep the cursor where it was.
+function applyMerged(id, m) {
+  if (cur && cur.id === id) {
+    const a = document.activeElement, f = {};
+    if (a === titleIn) { f.title = true; f.pos = a.selectionStart; }
+    else if (a && a.classList && a.classList.contains("text")) { f.item = a.closest(".item").dataset.iid; f.pos = a.selectionStart; }
+    else if (a && a.classList && a.classList.contains("sec-title")) { f.sec = a.closest(".sec").dataset.sid; f.pos = a.selectionStart; }
+    cur = m; lists.set(id, clone(m)); saveLocal();
+    titleIn.value = cur.title; paintChrome(); renderEditor(Object.keys(f).length ? f : null);
+  } else { lists.set(id, m); saveLocal(); renderGrid(); }
+}
+async function syncList(id) {
+  const sh = shares[id];
+  if (!sh || !SYNC_URL) return;
+  const st = shareState[id] || (shareState[id] = {});
+  if (st.busy) { st.again = true; return; }
+  st.busy = true; st.again = false;
+  let retry = 0;
+  try {
+    let rev = sh.rev, remote = null;
+    const r = await sfetch(`/s/${sh.sid}?rev=${sh.rev}`);
+    if (r.status === 404) rev = 0;
+    else if (!r.ok) throw new Error("http");
+    else { const j = await r.json(); rev = j.rev; remote = j.list || sh.base; } // no list sent = server still has our base
+    for (let tries = 0; ; tries++) {
+      if (document.body.classList.contains("is-dragging")) { retry = 1000; throw new Error("drag"); }
+      const loc = localOf(id);
+      if (!loc || !shares[id]) return;
+      const rem = remote && normalize(id, remote);
+      const merged = rem ? mergeLists(sh.base, loc, rem) : loc;
+      if (canon(merged) !== canon(loc)) applyMerged(id, merged);
+      if (rem && canon(merged) === canon(rem)) { sh.rev = rev; sh.base = clone(merged); saveShares(); break; }
+      const pr = await sfetch(`/s/${sh.sid}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ baseRev: rev, list: merged }) });
+      if (pr.status === 409 && tries < 4) { const j = await pr.json(); rev = j.rev; remote = j.list; continue; }
+      if (!pr.ok) throw new Error("http");
+      sh.rev = (await pr.json()).rev; sh.base = clone(merged); saveShares(); break;
+    }
+    st.last = Date.now(); st.offline = false;
+  } catch (e) { if (e.message !== "drag") st.offline = true; if (!retry) retry = 15000; }
+  finally {
+    st.busy = false;
+    if (st.again) setTimeout(() => syncList(id), 300);
+    else if (st.offline || retry) { clearTimeout(st.timer); st.timer = setTimeout(() => syncList(id), retry || 15000); }
+    paintShare();
+  }
+}
+function shareSchedule(id) { const st = shareState[id] || (shareState[id] = {}); clearTimeout(st.timer); st.timer = setTimeout(() => syncList(id), 900); }
+function syncAll() { if (SYNC_URL && document.visibilityState === "visible" && navigator.onLine !== false) Object.keys(shares).forEach(syncList); }
+setInterval(syncAll, 6000);
+document.addEventListener("visibilitychange", syncAll);
+window.addEventListener("online", syncAll);
+
+const shareOverlay = $("#shareOverlay"), sharePanel = $("#sharePanel");
+let shareView = null; // { id } for the open list, or { join: { sid, rev, list } } for a link someone sent
+function openShare(view) { shareView = view; shareOverlay.hidden = false; document.body.style.overflow = "hidden"; paintShare(); }
+function closeShare() { shareOverlay.hidden = true; shareView = null; if (!cur && dataOverlay.hidden) document.body.style.overflow = ""; window.dispatchEvent(new Event("sharp-idle")); }
+function paintShare() {
+  if (shareOverlay.hidden || !shareView) return;
+  const close = h("button", { class: "btn-text", text: "Close", onclick: closeShare });
+  if (shareView.join) {
+    const j = shareView.join, name = j.list.title || "Untitled list";
+    sharePanel.replaceChildren(h("h2", { text: "Join shared list" }),
+      h("p", { text: `Add "${name}" to your lists? You and everyone with the link can see and change it. Changes show on every phone within a few seconds.` }),
+      h("div", { class: "row" }, h("button", { class: "btn-primary", text: "Add to my lists", onclick: () => { acceptJoin(j); } })),
+      h("div", { class: "foot" }, close));
+    return;
+  }
+  const id = shareView.id, sh = shares[id], st = shareState[id] || {};
+  if (!sh) {
+    sharePanel.replaceChildren(h("h2", { text: "Share this list" }),
+      h("p", { text: "Anyone with the link can see and change this list. Changes show on every phone within a few seconds. There are no accounts, so send the link only to people you trust." }),
+      h("div", { class: "row" }, h("button", { class: "btn-primary", text: "Create link", onclick: startShare })),
+      h("div", { class: "foot" }, close));
+    return;
+  }
+  const link = shareLink(sh.sid);
+  const input = h("input", { class: "share-link", readonly: true, value: link, "aria-label": "Share link", onfocus: e => e.target.select() });
+  const status = st.offline ? "Not synced. It will catch up when you are online." : st.busy ? "Syncing…" : st.last ? `Synced ${ago(st.last)}.` : "Syncing…";
+  sharePanel.replaceChildren(h("h2", { text: "Shared list" }),
+    h("p", { text: "Anyone with this link can see and change the list." }), input,
+    h("div", { class: "row" },
+      navigator.share ? h("button", { class: "btn-primary", text: "Send link…", onclick: () => navigator.share({ title: cur ? cur.title || "Shared list" : "Shared list", url: link }).catch(() => {}) }) : null,
+      h("button", { class: navigator.share ? "btn-line" : "btn-primary", text: "Copy link", onclick: async () => { try { await navigator.clipboard.writeText(link); toast("Link copied."); } catch { input.focus(); toast("Press and hold the link to copy it."); } } })),
+    h("p", { class: "last", text: status }),
+    h("div", { class: "foot" }, h("button", { class: "btn-text danger", text: "Stop sharing", onclick: stopShare }), close));
+}
+async function startShare() {
+  const id = shareView.id;
+  queueSave(cur); flush(id);
+  shares[id] = { sid: newSid(), rev: 0, base: null }; saveShares();
+  paintShare();
+  await syncList(id);
+  const st = shareState[id] || {};
+  if (st.offline && shares[id] && !shares[id].rev) { delete shares[id]; saveShares(); toast("Couldn't reach the sharing service. Check your connection and try again."); }
+  paintShare(); renderGrid();
+}
+function stopShare() {
+  const id = shareView.id;
+  delete shares[id]; saveShares(); delete shareState[id];
+  toast("Stopped sharing. The list stays on this phone, and other people keep their copies.");
+  closeShare(); renderGrid();
+}
+$("#shareOpen").hidden = !SYNC_URL;
+$("#shareOpen").addEventListener("click", () => { if (cur) openShare({ id: cur.id }); });
+shareOverlay.addEventListener("mousedown", e => { if (e.target === shareOverlay) closeShare(); });
+
+async function acceptJoin(j) {
+  closeShare();
+  const l = normalize(j.list.id, j.list);
+  const had = lists.get(l.id);
+  shares[l.id] = { sid: j.sid, rev: had ? 0 : j.rev, base: had ? null : clone(l) };
+  if (!had) { lists.set(l.id, l); saveLocal(); }
+  saveShares(); renderGrid(); openEditor(l.id);
+  if (had) syncList(l.id); // a copy already on this phone is merged with the shared one
+}
+async function joinFromLink() {
+  const m = location.hash.match(/^#join=([A-Za-z0-9_-]{20,64})$/);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!SYNC_URL) { toast("Sharing is not set up in this copy of the app."); return; }
+  const sid = m[1], known = Object.keys(shares).find(k => shares[k].sid === sid);
+  if (known && lists.has(known)) { openEditor(known); return; }
+  try {
+    const r = await sfetch(`/s/${sid}`);
+    if (r.status === 404) { toast("That shared list no longer exists."); return; }
+    if (!r.ok) throw new Error("http");
+    const j = await r.json();
+    openShare({ join: { sid, rev: j.rev, list: j.list } });
+  } catch { toast("Couldn't open the shared list. Check your connection and open the link again."); }
+}
+window.addEventListener("hashchange", joinFromLink);
+
 // The updater asks this before it reloads: never reload under an open list or panel.
-window.sharpListsBusy = () => !!cur || !dataOverlay.hidden;
+window.sharpListsBusy = () => !!cur || !dataOverlay.hidden || !shareOverlay.hidden;
 renderGrid();
 initStore();
+joinFromLink();
 if (drive.on) { loadGis().catch(() => {}); if (tokenValid()) syncNow(); }
 renderNudge();
 })();

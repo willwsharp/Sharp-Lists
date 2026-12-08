@@ -1,0 +1,11 @@
+name = "sharp-lists-sync"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+[[durable_objects.bindings]]
+name = "LISTS"
+class_name = "SharedList"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SharedList"]
