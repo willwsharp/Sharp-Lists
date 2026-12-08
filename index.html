@@ -197,7 +197,7 @@ body.is-dragging { user-select: none; cursor: grabbing; }
   <main id="main"></main>
 </div>
 
-<div id="ver">v9 · Dec 8</div>
+<div id="ver">v10 · Dec 8</div>
 
 <div class="overlay" id="dataOverlay" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="dataTitle">
@@ -956,7 +956,7 @@ function mergeLists(base, a, b) {
 const canon = l => JSON.stringify([l.title, l.color, l.pinned, l.sections.map(s => [s.id, s.title, s.items.map(i => [i.id, i.text, i.done])])]);
 
 // Set this to the address of your sync service (see README). Empty = sharing is off and hidden.
-const SYNC_URL = "";
+const SYNC_URL = "https://sharp-lists-sync.sharp-lists.workers.dev";
 const SHARE_KEY = "sharp-lists-shares";
 let shares = {}; // list id -> { sid: secret id in the link, rev: server version we last saw, base: copy at that version }
 try { shares = JSON.parse(localStorage.getItem(SHARE_KEY) || "{}") || {}; } catch {}
