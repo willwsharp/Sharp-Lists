@@ -103,10 +103,10 @@ header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px
 .empty .illus { width: 86px; margin: 0 auto; color: var(--accent); }
 
 /* Editor sheet */
-.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(10,20,16,.45); display: flex; align-items: flex-start; justify-content: center;
-  padding: calc(env(safe-area-inset-top, 0px) + 5vh) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 24px) max(16px, env(safe-area-inset-left, 0px)); }
-.sheet { background: var(--card, var(--c-default)); width: 100%; max-width: 640px; max-height: 100%; border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; overflow: hidden; }
-.sheet-scroll { overflow-y: auto; padding: 18px 18px 8px; flex: 1; min-height: 0; }
+/* A list fills the whole screen on every device; its contents stay in a readable column (--col) in the middle. */
+.overlay { --col: 720px; position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; padding: env(safe-area-inset-top, 0px) 0 0 0; }
+.sheet { background: var(--card, var(--c-default)); width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.sheet-scroll { overflow-y: auto; padding: 18px max(18px, calc((100% - var(--col)) / 2)) 8px; flex: 1; min-height: 0; }
 .sheet-top { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
 .title-in { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 22px; font-weight: 600; resize: none; overflow: hidden; line-height: 1.3; }
 .title-in::placeholder, .sec-title::placeholder, .text::placeholder { color: var(--muted); opacity: .8; }
@@ -151,14 +151,14 @@ header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px
 .add-sec { margin: 18px 0 8px; width: 100%; border: 1.5px dashed var(--line); border-radius: 10px; padding: 10px; color: var(--muted); font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .add-sec:hover { color: var(--accent); border-color: var(--accent); }
 
-.sheet-foot { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.sheet-foot { display: flex; align-items: center; gap: 6px; padding: 10px max(12px, calc((100% - var(--col)) / 2)); border-top: 1px solid var(--line); flex-wrap: wrap; }
 .swatches { display: flex; gap: 6px; margin-right: auto; flex-wrap: wrap; }
 .sw { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); }
 .sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .btn-text { padding: 8px 14px; border-radius: 8px; font-weight: 600; }
 .btn-text:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
 .btn-text.danger { color: var(--danger); font-weight: 500; }
-.edited { font-size: 12px; color: var(--muted); padding: 0 18px 8px; text-align: right; }
+.edited { font-size: 12px; color: var(--muted); padding: 0 max(18px, calc((100% - var(--col)) / 2)) 8px; text-align: right; }
 
 .ghost { position: fixed; z-index: 50; pointer-events: none; box-shadow: 0 6px 24px rgba(0,0,0,.2); opacity: .95; }
 .item.dragging { opacity: .25; }
@@ -170,8 +170,6 @@ body.is-dragging { user-select: none; cursor: grabbing; }
 @media (max-width: 560px) {
   .panel { border-radius: 16px 16px 0 0; margin-top: auto; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
   #dataOverlay { padding: 0; align-items: flex-end; background: rgba(10,20,16,.45); }
-  .overlay { padding: env(safe-area-inset-top, 0px) 0 0 0; background: var(--bg); }
-  .sheet { max-width: none; height: 100%; border-radius: 0; box-shadow: none; }
   .sheet-scroll { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
   .sheet-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
@@ -197,7 +195,7 @@ body.is-dragging { user-select: none; cursor: grabbing; }
   <main id="main"></main>
 </div>
 
-<div id="ver">v10 · Dec 8</div>
+<div id="ver">v11 · Dec 8</div>
 
 <div class="overlay" id="dataOverlay" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="dataTitle">
