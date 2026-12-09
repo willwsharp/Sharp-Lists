@@ -39,9 +39,23 @@ Open a list, tap **Share**, then **Create link** and send the link. Anyone who o
 - A shared list works offline. It catches up when the phone is online again.
 - A list that nobody changes for a year is deleted from the server.
 
+### How sync works
+
+The sync service is a small Cloudflare Worker in `worker/`. It uses one Durable Object for each shared list, so each list has its own storage.
+
+- **Address:** the service is at `https://sharp-lists-sync.sharp-lists.workers.dev`. The app reads this from `SYNC_URL` near the bottom of `index.html`.
+- **API:** the service accepts only `/s/<id>`. The `<id>` is the secret from the share link (20 to 64 characters).
+  - `GET /s/<id>` returns `{ rev, list }`, or 404 if the list does not exist.
+  - `GET /s/<id>?rev=<n>` returns only `{ rev }` if the server has the same revision.
+  - `PUT /s/<id>` with `{ baseRev, list }` saves the list. If `baseRev` is not the current revision, the service returns 409 with the current list.
+- **No overwrites:** a Durable Object handles one request at a time, and a `PUT` works only with the latest revision. So two phones cannot overwrite each other.
+- **Limits:** a list can be 256 KB at most. A list that nobody changes for a year is deleted (a Durable Object alarm runs `deleteAll()`).
+- **When the app syncs:** about one second after an edit, every 6 seconds while the app is open, when the app becomes visible, and when the phone goes online. If the phone is offline, the app tries again every 15 seconds.
+- **Merging:** each sync merges three copies: the last synced copy, the copy on the phone, and the copy on the server. A new item or section on one side is kept. A change on one side wins over no change on the other side. If both sides change the same field, the phone that syncs wins. If the server returns 409, the app merges again and retries (up to 4 more times).
+
 ### Setting up the sync service (once, for whoever hosts the app)
 
-The **Share** button stays hidden until `SYNC_URL` is set in `index.html`. The service in `worker/` is a Cloudflare Worker with one Durable Object per shared list. It needs a free Cloudflare account and no database setup.
+The **Share** button stays hidden until `SYNC_URL` is set in `index.html`. The service needs a free Cloudflare account and no database setup.
 
 ```bash
 cd worker
