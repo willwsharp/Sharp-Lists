@@ -19,15 +19,11 @@ Everything is saved automatically in the browser's **localStorage** on your phon
 
 ### Backup reminder
 
-Once a week the app shows a **Time for a backup** banner. Tap **Back up now** and choose Google Drive (or any app) from the share menu to save a copy. **Later** hides it for two days.
+Once a week the app shows a **Time for a backup** banner. Tap **Back up now** and pick where to send the backup file from the share menu (or it goes to Downloads). **Later** hides it for two days.
 
 ### Export / import
 
-The backup panel can also **Export backup** (a `.json` file in Downloads, or shared to Drive/Files) and **Import backup**.
-
-### Setting up Google sign-in (for whoever hosts the app)
-
-Google Drive backup needs an OAuth client ID in `GOOGLE_CLIENT_ID` near the bottom of `index.html` (a client ID is public and safe to commit; there is no client secret). Create one in Google Cloud Console: enable the Google Drive API, set up the OAuth consent screen with the `.../auth/drive.appdata` scope, then create an OAuth client ID of type *Web application* with `https://willwsharp.github.io` as an authorized JavaScript origin.
+The backup panel can also **Export backup** (a `.json` file in Downloads, or shared to another app) and **Import backup**.
 
 ## Sharing a list with other people
 

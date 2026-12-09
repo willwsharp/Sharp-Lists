@@ -195,24 +195,19 @@ body.is-dragging { user-select: none; cursor: grabbing; }
   <main id="main"></main>
 </div>
 
-<div id="ver">v11 · Dec 8</div>
+<div id="ver">v12 · Dec 9</div>
 
 <div class="overlay" id="dataOverlay" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="dataTitle">
     <h2 id="dataTitle">Backup</h2>
-    <p>Your lists save automatically on this phone. Turn on Google Drive backup and they are also copied to your Drive after every change, so you never have to remember.</p>
+    <p>Your lists save automatically on this phone. Export a backup file now and then so you never lose them.</p>
     <div class="last" id="lastBackup"></div>
-    <div class="box" id="driveBox" hidden>
-      <h3>Google Drive backup</h3>
-      <p id="driveText"></p>
-      <div class="row" id="driveRow"></div>
-    </div>
     <div class="box">
       <h3>Export backup</h3>
       <p>Saves a .json file with all your lists to your phone's Downloads folder.</p>
       <div class="row">
         <button class="btn-primary" id="dlBtn">Export backup</button>
-        <button class="btn-line" id="shareBtn" hidden>Send to Drive or Files…</button>
+        <button class="btn-line" id="shareBtn" hidden>Share backup file…</button>
       </div>
     </div>
     <div class="box">
@@ -338,7 +333,6 @@ async function flush(id) {
   inflight.add(id);
   try {
     if (!saveLocal()) throw new Error("save_failed");
-    driveSchedule();
     if (shares[id]) shareSchedule(id);
   } catch (e) {
     toast("That change didn't save. Your device storage may be full or blocked for this page.");
@@ -349,7 +343,6 @@ async function removeList(id) {
   tombs[id] = Date.now(); saveTombs();
   if (shares[id]) { delete shares[id]; saveShares(); } // deleting a shared list only removes it from this phone
   if (!saveLocal()) toast("That list couldn't be deleted. Try again.");
-  else driveSchedule();
 }
 
 /* ---------- board ---------- */
@@ -680,7 +673,7 @@ function ago(t) {
   if (d <= 0) { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : "today"; }
   return d === 1 ? "yesterday" : `${d} days ago`;
 }
-// Merge lists from a backup or from Drive: the newer copy of each list wins, and deletions stick.
+// Merge lists from a backup file: the newer copy of each list wins, and deletions stick.
 function mergeIn(remoteLists, remoteTombs) {
   let changed = false;
   for (const [id, t] of Object.entries(remoteTombs || {})) if (typeof t === "number" && t > (tombs[id] || 0)) tombs[id] = t;
@@ -697,142 +690,11 @@ function mergeIn(remoteLists, remoteTombs) {
   return changed;
 }
 
-/* ---------- Google Drive backup (a private app folder in the user's own Drive) ---------- */
-const GOOGLE_CLIENT_ID = "";
-const DRIVE_FILE = "sharp-lists.json", DRIVE_KEY = "sharp-lists-drive";
-let drive = {};
-try { drive = JSON.parse(localStorage.getItem(DRIVE_KEY) || "{}") || {}; } catch {}
-function saveDrive() { try { localStorage.setItem(DRIVE_KEY, JSON.stringify(drive)); } catch {} }
-let gisReady = null, tokenClient = null, driveBusy = false, driveDirty = false, driveOffline = false, driveTimer, asking = false, lastAsk = 0;
-function loadGis() {
-  if (!GOOGLE_CLIENT_ID) return Promise.reject(new Error("not_set_up"));
-  if (gisReady) return gisReady;
-  gisReady = new Promise((res, rej) => {
-    const sc = document.createElement("script");
-    sc.src = "https://accounts.google.com/gsi/client"; sc.async = true;
-    sc.onload = () => {
-      try { tokenClient = google.accounts.oauth2.initTokenClient({ client_id: GOOGLE_CLIENT_ID, scope: "https://www.googleapis.com/auth/drive.appdata", callback: () => {} }); res(); }
-      catch (e) { gisReady = null; rej(e); }
-    };
-    sc.onerror = () => { gisReady = null; rej(new Error("gis_load")); };
-    document.head.append(sc);
-  });
-  return gisReady;
-}
-function tokenValid() { return !!drive.token && drive.exp > Date.now() + 60000; }
-// Google only hands out a new access token from a tap, so this is only ever called inside a click.
-function requestToken(prompt) {
-  return new Promise((res, rej) => {
-    if (!tokenClient) return rej(new Error("not_loaded"));
-    asking = true; lastAsk = Date.now();
-    tokenClient.callback = r => {
-      asking = false;
-      if (r && r.access_token) { drive.token = r.access_token; drive.exp = Date.now() + (+r.expires_in || 3600) * 1000; drive.on = true; saveDrive(); res(); }
-      else rej(new Error((r && r.error) || "denied"));
-    };
-    tokenClient.error_callback = e => { asking = false; rej(new Error((e && e.type) || "popup")); };
-    tokenClient.requestAccessToken({ prompt });
-  });
-}
-async function gfetch(url, opts = {}) {
-  const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + drive.token } });
-  if (r.status === 401) { drive.token = null; saveDrive(); const e = new Error("auth"); e.auth = true; throw e; }
-  if (!r.ok) { const e = new Error("http_" + r.status); e.status = r.status; throw e; }
-  return r;
-}
-async function syncNow() {
-  if (!drive.on || !GOOGLE_CLIENT_ID) return;
-  if (!tokenValid()) { renderBackupStatus(); return; }
-  if (driveBusy) { driveDirty = true; return; }
-  driveBusy = true; driveDirty = false; renderBackupStatus();
-  try {
-    if (!drive.fileId) {
-      const r = await gfetch("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id)&q=" + encodeURIComponent(`name='${DRIVE_FILE}'`));
-      const j = await r.json(); drive.fileId = (j.files && j.files[0] && j.files[0].id) || null; saveDrive();
-    }
-    if (drive.fileId) {
-      let remote = null;
-      try { remote = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${drive.fileId}?alt=media`)).json(); }
-      catch (e) { if (e.status === 404) { drive.fileId = null; saveDrive(); } else if (!(e instanceof SyntaxError)) throw e; }
-      if (remote && mergeIn(remote.lists, remote.deleted)) { saveLocal(); renderGrid(); }
-    }
-    const body = backupJSON();
-    if (drive.fileId) {
-      await gfetch(`https://www.googleapis.com/upload/drive/v3/files/${drive.fileId}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body });
-    } else {
-      const bd = "sharplists" + uid();
-      const multi = `--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: DRIVE_FILE, parents: ["appDataFolder"] })}\r\n--${bd}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${bd}--`;
-      const r = await gfetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${bd}` }, body: multi });
-      drive.fileId = (await r.json()).id;
-    }
-    drive.last = Date.now(); driveOffline = false; saveDrive();
-  } catch (e) {
-    driveDirty = true;
-    if (!e.auth) driveOffline = true;
-  } finally {
-    driveBusy = false; renderBackupStatus();
-    if (driveDirty && tokenValid() && !driveOffline) driveSchedule();
-  }
-}
-function driveSchedule() {
-  if (!drive.on) return;
-  driveDirty = true; clearTimeout(driveTimer);
-  driveTimer = setTimeout(syncNow, 1500);
-  renderBackupStatus();
-}
-async function connectDrive() {
-  if (!tokenClient) { toast("Google sign-in is still loading. Try again in a moment."); loadGis().catch(() => toast("Google sign-in couldn't load. Check your connection.")); return; }
-  try {
-    await requestToken(drive.everConnected ? "" : "consent");
-    drive.everConnected = true; saveDrive();
-    await syncNow();
-    toast(driveOffline ? "Google Drive is on. The first backup will finish when you're online." : "Google Drive backup is on.");
-  } catch (e) { if (!/popup_closed|access_denied|denied/.test(e.message)) toast("Google sign-in didn't finish. Try again."); }
-  renderBackupStatus();
-}
-function disconnectDrive() {
-  try { if (drive.token && window.google) google.accounts.oauth2.revoke(drive.token, () => {}); } catch {}
-  drive = {}; saveDrive(); driveDirty = false; renderBackupStatus();
-  toast("Google Drive backup is off. Your lists are still on this phone.");
-}
-// The access token lasts an hour. If there are changes waiting and it has run out,
-// renew it on the next tap (Google shows a brief sign-in flash), then back up.
-document.addEventListener("click", () => {
-  if (!drive.on || !driveDirty || tokenValid() || asking || !tokenClient || Date.now() - lastAsk < 120000) return;
-  requestToken("").then(syncNow).catch(() => renderBackupStatus());
-});
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && drive.on && tokenValid()) syncNow(); });
-window.addEventListener("online", () => { driveOffline = false; if (drive.on && driveDirty) syncNow(); });
-
 function renderBackupStatus() {
   statusEl.hidden = false; statusEl.className = "status";
-  let msg = "Saved automatically on this phone.", action = null;
-  if (drive.on) {
-    if (driveBusy) msg = "Saved on this phone. Backing up to Google Drive…";
-    else if (driveDirty && driveOffline) msg = "Saved on this phone. Google Drive backup will catch up when you're online.";
-    else if (driveDirty && !tokenValid()) msg = "Saved on this phone. Backing up to Google Drive on your next tap.";
-    else if (drive.last) msg = `Saved on this phone and backed up to Google Drive ${ago(drive.last)}.`;
-    else msg = "Saved on this phone. Google Drive backup is on.";
-  } else if (false) {
-    action = h("button", { class: "link-btn", text: "Back up to Google Drive", onclick: openData });
-  }
-  statusEl.replaceChildren(...[h("span", { text: msg }), action].filter(Boolean));
-  const t = lastExport(), bits = [];
-  if (drive.on && drive.last) bits.push(`Google Drive backup ${ago(drive.last)}`);
-  if (t) bits.push(`exported a file ${ago(t)}`);
-  $("#lastBackup").textContent = bits.length ? "Last backup: " + bits.join(", ") + "." : "No backup yet.";
-  const box = $("#driveBox"); box.hidden = !GOOGLE_CLIENT_ID;
-  if (!GOOGLE_CLIENT_ID) return;
-  const txt = $("#driveText"), row = $("#driveRow");
-  if (drive.on) {
-    txt.textContent = (drive.last ? `On. Last backup ${ago(drive.last)}. ` : "On. ") + "Every change is copied to a private Sharp Lists folder in your Google Drive. Sign in on a new phone to get your lists back.";
-    row.replaceChildren(
-      h("button", { class: "btn-primary", text: driveBusy ? "Backing up…" : "Back up now", disabled: driveBusy, onclick: () => { driveDirty = true; if (tokenValid()) syncNow(); else connectDrive(); } }),
-      h("button", { class: "btn-line", text: "Turn off", onclick: disconnectDrive }));
-  } else {
-    txt.textContent = "Copies your lists to a private folder in your own Google Drive after every change, and brings them back when you sign in on a new phone. Only Sharp Lists can see that folder.";
-    row.replaceChildren(h("button", { class: "btn-primary", text: "Connect Google Drive", onclick: connectDrive }));
-  }
+  statusEl.replaceChildren(h("span", { text: "Saved automatically on this phone." }));
+  const t = lastExport();
+  $("#lastBackup").textContent = t ? `Last backup: exported a file ${ago(t)}.` : "No backup yet.";
 }
 function backupFile() { const name = `sharp-lists-${new Date().toISOString().slice(0, 10)}.json`; return new File([backupJSON()], name, { type: "application/json" }); }
 $("#dlBtn").addEventListener("click", () => {
@@ -863,7 +725,7 @@ $("#restoreIn").addEventListener("change", async e => {
   }
   saveTombs();
   if (!saveLocal()) { toast("The lists couldn't be saved. Your phone's storage may be full."); return; }
-  driveSchedule(); renderGrid(); closeData();
+  renderGrid(); closeData();
   toast(added || updated ? `Restored ${added} list${added === 1 ? "" : "s"}${updated ? ` and updated ${updated}` : ""}.` : "You already have everything in that file.");
 });
 
@@ -874,7 +736,7 @@ function snoozedUntil() { try { return +localStorage.getItem(SNOOZE_KEY) || 0; }
 function renderNudge() {
   const t = lastExport();
   const hasItems = [...lists.values()].some(l => l.title.trim() || l.sections.some(s => s.items.some(i => i.text.trim())));
-  nudge.hidden = !(hasItems && !drive.on && Date.now() - t > 7 * 86400000 && Date.now() > snoozedUntil());
+  nudge.hidden = !(hasItems && Date.now() - t > 7 * 86400000 && Date.now() > snoozedUntil());
 }
 async function quickBackup() {
   const f = backupFile();
@@ -891,7 +753,7 @@ async function quickBackup() {
 }
 $("#nudgeSave").addEventListener("click", quickBackup);
 $("#nudgeLater").addEventListener("click", () => { try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + 2 * 86400000)); } catch {} renderNudge(); });
-function openData() { if (GOOGLE_CLIENT_ID) loadGis().catch(() => {}); renderBackupStatus(); dataOverlay.hidden = false; document.body.style.overflow = "hidden"; $("#dlBtn").focus(); }
+function openData() { renderBackupStatus(); dataOverlay.hidden = false; document.body.style.overflow = "hidden"; $("#dlBtn").focus(); }
 function closeData() { dataOverlay.hidden = true; if (!cur) document.body.style.overflow = ""; window.dispatchEvent(new Event("sharp-idle")); }
 $("#dataBtn").addEventListener("click", openData);
 $("#dataClose").addEventListener("click", closeData);
@@ -1104,7 +966,7 @@ window.sharpListsBusy = () => !!cur || !dataOverlay.hidden || !shareOverlay.hidd
 renderGrid();
 initStore();
 joinFromLink();
-if (drive.on) { loadGis().catch(() => {}); if (tokenValid()) syncNow(); }
+try { localStorage.removeItem("sharp-lists-drive"); } catch {} // leftover from a removed feature
 renderNudge();
 })();
 </script>
